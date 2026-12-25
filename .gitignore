@@ -1,0 +1,16 @@
+# Local source archives, build products and board measurements
+/downloads/
+/build/
+/out/
+/private/
+/logs/
+/vendor/
+*.img
+*.dtb
+*.dtbo
+*.ko
+*.bin
+*.tar.*
+*.zip
+*.log
+.env
