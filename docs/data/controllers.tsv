@@ -1,0 +1,8 @@
+device	ARS2_path	W2_path	ARS2_base	W2_base	ARS2_GIC_SPI	W2_GIC_SPI	ARS2_status	W2_status
+GMAC	/gmac@98016000	/soc@0/bus@98000000/ethernet@16000	0x98016000	0x98016000	22	22	disabled	okay (implicit)
+NAT	/gmac@98060000	/soc@0/bus@98000000/ethernet@60000	0x98060000	0x98060000	24	24	okay	okay (implicit)
+AHCI	/sata@9803F000	/soc@0/bus@98000000/sata@3f000	0x9803f000	0x9803f000	28	28	okay	okay (implicit)
+eMMC	/emmc@98012000	/soc@0/bus@98000000/mmc@12000	0x98012000	0x98012000	42	42	okay	okay (implicit)
+USB0	/rtk_dwc3_drd@98013200/dwc3_drd@98020000	/soc@0/bus@98000000/usb@13200/usb@20000	0x98020000	0x98020000	21	21	okay (implicit)	okay (implicit)
+USB1	/rtk_dwc3_u2host@98013E00/dwc3_u2host@98029000	/soc@0/bus@98000000/usb@13c00/usb@29000	0x98029000	0x98029000	21	21	disabled	okay (implicit)
+USB3	/rtk_dwc3_u3host@98013E00/dwc3_u3host@981F0000	/soc@0/bus@98000000/usb@13e00/usb@1f0000	0x981f0000	0x981f0000	21	21	okay (implicit)	okay (implicit)

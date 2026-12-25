@@ -1,0 +1,13 @@
+MHz	ARS2_uV	ARS2_status	W2_uV	W2_status
+300	800000	okay	1000000	okay (implicit)
+400	800000	disabled	1000000	okay (implicit)
+500	800000	okay	1000000	okay (implicit)
+600	825000	okay	1000000	okay (implicit)
+700	850000	okay	1000000	okay (implicit)
+800	875000	okay	1000000	okay (implicit)
+900	900000	okay	1000000	okay (implicit)
+1000	925000	okay	1000000	okay (implicit)
+1100	962500	okay	1000000	okay (implicit)
+1200	1012500	okay	1012500	okay (implicit)
+1300	1062500	okay	1062500	okay (implicit)
+1400	1100000	okay	1100000	okay (implicit)
