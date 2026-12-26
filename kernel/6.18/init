@@ -1,0 +1,18 @@
+#!/bin/sh
+export PATH=/bin
+/bin/busybox mount -t proc proc /proc || exit 1
+/bin/busybox --install -s /bin || exit 1
+mount -t sysfs sysfs /sys || exit 1
+mount -t devtmpfs devtmpfs /dev || exit 1
+
+echo "EasePi ARS2 RAM test"
+uname -a
+echo "Online CPUs: $(cat /sys/devices/system/cpu/online)"
+if [ -r /sys/class/thermal/thermal_zone0/temp ]; then
+	echo "CPU temperature (mC): $(cat /sys/class/thermal/thermal_zone0/temp)"
+fi
+echo "Use reboot -f to restart."
+while :; do
+	setsid cttyhack sh -i
+	sleep 1
+done

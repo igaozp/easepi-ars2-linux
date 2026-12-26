@@ -1,0 +1,90 @@
+diff --git a/Documentation/devicetree/bindings/arm/realtek.yaml b/Documentation/devicetree/bindings/arm/realtek.yaml
+--- a/Documentation/devicetree/bindings/arm/realtek.yaml
++++ b/Documentation/devicetree/bindings/arm/realtek.yaml
+@@ -39,6 +39,7 @@
+       # RTD1296 SoC based boards
+       - items:
+           - enum:
++              - linkease,easepi-ars2 # EasePi ARS2
+               - synology,ds418 # Synology DiskStation DS418
+           - const: realtek,rtd1296
+
+diff --git a/Documentation/devicetree/bindings/vendor-prefixes.yaml b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+--- a/Documentation/devicetree/bindings/vendor-prefixes.yaml
++++ b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+@@ -910,4 +910,6 @@
+   "^lineartechnology,.*":
+     description: Linear Technology
++  "^linkease,.*":
++    description: LinkEase
+   "^linksprite,.*":
+     description: LinkSprite Technologies, Inc.
+diff --git a/arch/arm64/boot/dts/realtek/Makefile b/arch/arm64/boot/dts/realtek/Makefile
+--- a/arch/arm64/boot/dts/realtek/Makefile
++++ b/arch/arm64/boot/dts/realtek/Makefile
+@@ -9,3 +9,4 @@
+
+ dtb-$(CONFIG_ARCH_REALTEK) += rtd1296-ds418.dtb
++dtb-$(CONFIG_ARCH_REALTEK) += rtd1296-easepi-ars2.dtb
+
+--- a/arch/arm64/kernel/head.S
++++ b/arch/arm64/kernel/head.S
+@@ -62,3 +62,3 @@
+ 	b	primary_entry			// branch to kernel start, magic
+-	.quad	0				// Image load offset from start of RAM, little-endian
++	.quad	0x400000			// ARS2 U-Boot relocates to bank 0 + text_offset
+ 	le64sym	_kernel_size_le			// Effective size of kernel image, little-endian
+--- a/drivers/of/fdt.c
++++ b/drivers/of/fdt.c
+@@ -825,4 +825,9 @@ static void __init early_init_dt_check_for_initrd(unsigned long node)
+ 	if (!IS_ENABLED(CONFIG_BLK_DEV_INITRD))
+ 		return;
+
++	/* Never free a bootloader initrd from the ARS2 firmware carveout. */
++	if (IS_ENABLED(CONFIG_INITRAMFS_FORCE) &&
++	    of_flat_dt_is_compatible(of_get_flat_dt_root(), "linkease,easepi-ars2"))
++		return;
++
+ 	pr_debug("Looking for initrd properties... ");
+--- a/drivers/net/ethernet/realtek/r8169soc.c
++++ b/drivers/net/ethernet/realtek/r8169soc.c
+@@ -1462,3 +1462,3 @@
+
+-void int_mmd_write(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr, u32 value)
++static void int_mmd_write(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr, u32 value)
+ {
+@@ -1491,3 +1491,3 @@
+
+-u32 int_mmd_read(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr)
++static u32 int_mmd_read(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr)
+ {
+@@ -1524,3 +1524,3 @@
+
+-void ext_mmd_write(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr, u32 value)
++static void ext_mmd_write(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr, u32 value)
+ {
+@@ -1553,3 +1553,3 @@
+
+-u32 ext_mmd_read(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr)
++static u32 ext_mmd_read(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr)
+ {
+@@ -1598,3 +1598,3 @@
+
+-void rtl_mmd_write(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr, u32 value)
++static void rtl_mmd_write(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr, u32 value)
+ {
+@@ -1603,3 +1603,3 @@
+
+-u32 rtl_mmd_read(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr)
++static u32 rtl_mmd_read(struct rtl8169_private *tp, u32 dev_addr, u32 reg_addr)
+ {
+@@ -1734,3 +1734,3 @@
+
+-void r8169_display_eee_info(struct net_device *dev, struct seq_file *m,
++static void __maybe_unused r8169_display_eee_info(struct net_device *dev, struct seq_file *m,
+ 			    struct rtl8169_private *tp)
+@@ -3284,4 +3284,3 @@
+ 	struct rtl8169_private *tp = netdev_priv(dev);
+-	void __iomem *ioaddr = tp->mmio_addr;
+
+ 	set_user_nice(current, 5);

@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/dts-v1/;
+
+/*
+ * Extend rtd129x.dtsi's audio reservation up to 512 MiB. A bootloader
+ * can replace memory/reg or move the FDT inside a stock media heap.
+ * Unlike no-map, a header reservation tolerates a pre-reserved FDT.
+ */
+/memreserve/ 0x01fbe000 0x1e042000;
+/* r16974 adds /chosen/logo-area at boot and keeps it reserved. */
+/memreserve/ 0x30000000 0x00900000;
+
+#include "rtd1296.dtsi"
+
+/ {
+	model = "EasePi ARS2";
+	compatible = "linkease,easepi-ars2", "realtek,rtd1296";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+		/* U-Boot may replace memory/reg with the detected DRAM size. */
+		linux,usable-memory-range = <0x00100000 0x3ff00000>;
+	};
+
+	/* Leave out boot ROM, ACPU, TEE, media heaps and the boot logo. */
+	memory@100000 {
+		device_type = "memory";
+		reg = <0x00100000 0x01a00000>,
+		      <0x20000000 0x10000000>,
+		      <0x30900000 0x0f700000>;
+	};
+
+	reserved-memory {
+		/* SB2 CPU release is 32-bit MMIO, never cacheable RAM. */
+		rbus@98000000 {
+			reg = <0x98000000 0x00200000>;
+			no-map;
+		};
+	};
+
+	thermal-zones {
+		cpu-thermal {
+			polling-delay-passive = <0>;
+			polling-delay = <1000>;
+			thermal-sensors = <&cpu_tm>;
+
+			trips {
+				/* Stop at the stock first fan trip until fan control is proven. */
+				cpu-crit {
+					temperature = <85000>;
+					hysteresis = <3000>;
+					type = "critical";
+				};
+			};
+		};
+	};
+};
+
+&crt {
+	compatible = "realtek,rtd1295-crt", "syscon", "simple-mfd";
+
+	crt_clk: clock-controller@c {
+		compatible = "realtek,rtd1295-crt-clk";
+		reg = <0xc 0x8>;
+		#clock-cells = <1>;
+	};
+};
+
+&iso {
+	compatible = "realtek,rtd1295-iso", "syscon", "simple-mfd";
+};
+
+&misc {
+	compatible = "realtek,rtd1295-misc", "syscon", "simple-mfd";
+};
+
+&rpc_comm {
+	no-map;
+};
+
+&rpc_ringbuf {
+	no-map;
+};
+
+&sb2 {
+	compatible = "realtek,rtd1295-sb2", "syscon", "simple-mfd";
+};
+
+&scpu_wrapper {
+	compatible = "realtek,rtd1295-scpu-wrapper", "syscon", "simple-mfd";
+
+	cpu_tm: thermal-sensor@150 {
+		compatible = "realtek,rtd1295-thermal";
+		reg = <0x150 0x20>;
+		#thermal-sensor-cells = <0>;
+	};
+};
+
+&uart0 {
+	status = "okay";
+};

@@ -1,0 +1,3 @@
+scripts/** text eol=lf
+kernel/** text eol=lf
+kernel/6.18/*.patch whitespace=-space-before-tab

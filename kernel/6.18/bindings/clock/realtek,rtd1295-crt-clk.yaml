@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/clock/realtek,rtd1295-crt-clk.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Realtek RTD1295 and RTD1296 CRT clock gates
+
+maintainers: []
+
+properties:
+  compatible:
+    const: realtek,rtd1295-crt-clk
+  reg:
+    maxItems: 1
+    description: Consecutive CLK_EN1 and CLK_EN2 registers in the CRT block
+  "#clock-cells":
+    const: 1
+    description: Bit index across the two 32-bit enable registers
+
+required:
+  - compatible
+  - reg
+  - "#clock-cells"
+
+additionalProperties: false

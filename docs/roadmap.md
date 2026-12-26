@@ -1,75 +1,63 @@
 # ARS2 内核升级路线图
 
-目标是在保留原厂引导与救援路径的前提下，从 RAM 进入 ARS2 的串口 shell，四核在线，重启后能返回原厂系统。标记完成的项目仅代表对应的离线检查。
+目标是在保留原厂引导与救援路径的前提下，从 RAM 进入 ARS2 的串口 shell，四核在线，重启后能返回原厂系统。已完成的实机检查仅涉及原厂系统，6.18.55 仍在离线验证阶段。
 
-阶段 0 和 1 可以并行。阶段 2 需要[原机内存图](hardware.md)，阶段 3 必须先通过救援和临时引导检查。以下次数与时长是建议验收标准，尚未实测。
+阶段 0 和 1 可以并行。阶段 2 可先构建离线候选镜像，进入阶段 3 之前必须核对[原机内存图](hardware.md)、救援和临时引导条件。以下次数与时长是建议验收标准，尚未实测。
 
 ## 阶段 0 · 建立原机基线和恢复路径
 
-- [ ] 记录板号、SoC 修订、固件和原始接口对应关系。断开公网和数据盘，确认串口电平、针脚与 115200 8N1 输出。
+- [x] 通过原机日志核实 RTD1296 B01、r16974、Linux 4.9.282+，结合换线顺序和链路事件核对原厂双网口。
+- [ ] 确认 PCB 版本、串口电平、针脚与 115200 8N1 输出。实机测试前正常关机，断电后隔离数据盘和公网。
 - [ ] 保存一次完整冷启动日志，核对引导器版本、可用命令、RAM 布局和启动参数。
-- [ ] 导出运行时 FDT、内存图及分区表，逐项标出相对安装包的变化。
+- [x] 读取运行时 FDT、内存图、启动参数、分区容量、中断和内核日志，校验摘要并[对照安装包](hardware.md)。
+- [ ] 另行核对分区起止扇区和固件表。`/proc/partitions` 仅提供设备号、容量及名称。
 - [ ] 将配置、设备专属参数、引导与救援区域及 eMMC 可读镜像备份到另一台机器。记录容量和 SHA-256，抽查回读一致性。
 - [ ] 在隔离网络进入原厂救援后台，仅检查可访问性。退出后确认原系统和原配置可正常启动。
 
-**工作站采集示例（待实机验证）**　安装 dtc，设置 `ARS2_HOST` 为原机 SSH 目标。在仓库外保存，或放入默认忽略的 `private/`。原机未导出原始 FDT 时只保存设备树目录，标注缺少原始保留表。另行备份分区表和可恢复镜像。
+### 电脑直连原厂系统
+
+电脑网线接远离电源插孔的 LAN 口，有线网卡保持 DHCP，Wi-Fi 继续上网。[原厂默认管理地址](https://doc.linkease.com/zh/guide/easepi-ars2/quick.html)为 `http://192.168.100.1/`。若电脑只拿到 `169.254.*` 地址，先核对端口和 ARS2 是否开启 DHCP。做过旁路由的机器可能改过管理地址。
+
+如果能进后台，但插网线后电脑无法上网，先确认 Wi-Fi 与 ARS2 使用不同网段。Windows 可用 `Get-NetAdapter -Physical` 核对直连网卡名称，再在管理员 PowerShell 执行以下命令。将“以太网”替换为实际名称。
+
+```powershell
+Set-NetIPInterface -InterfaceAlias '以太网' -InterfaceMetric 500 -PolicyStore ActiveStore
+```
+
+本次 Wi-Fi 默认路由跃点数为 30，调高有线跃点数后，电脑通过 Wi-Fi 上网，访问 ARS2 仍走网线。此修改仅作用于 [ActiveStore](https://learn.microsoft.com/en-us/powershell/module/nettcpip/set-netipinterface?view=windowsserver2025-ps#-policystore)，重启电脑后恢复原设置。
+
+**工作站只读采集**　在 Linux 或 WSL 中安装 SSH 客户端和 dtc，替换下方的 SSH 目标。脚本只读取原厂系统，输出到本机 Git 忽略的 `private/ars2-stock.*`。若原机未导出 FDT，将保存设备树目录归档，缺少原始保留表。另行备份分区表和可恢复镜像。
 
 ```sh
-set -eu
-umask 077
-: "${ARS2_HOST:?Set ARS2_HOST to the stock SSH target}"
-mkdir -p private
-cd private
-mkdir ars2-stock
-cd ars2-stock
-ssh "$ARS2_HOST" 'uname -a; cat /etc/openwrt_release; cat /proc/cmdline; cat /proc/iomem; cat /proc/partitions; cat /proc/interrupts; dmesg' > stock.log
-if ssh "$ARS2_HOST" 'test -r /sys/firmware/fdt'; then
-  ssh "$ARS2_HOST" 'cat /sys/firmware/fdt' > live.dtb
-  dtc -I dtb -O dts -o live.dts live.dtb
-else
-  ssh "$ARS2_HOST" 'cd /sys/firmware/devicetree/base && tar cf - .' > live-tree.tar
-fi
-sha256sum stock.log live* > SHA256SUMS
+ARS2_HOST=root@实际设备IP bash scripts/collect-stock.sh
 ```
 
 ## 阶段 1 · 在主机上复现两套构建
 
 - [x] 复编 ARS2 r16974 主设备树并与原厂安装包逐字节对比。见[离线验证](verification.md)。
-- [ ] 在 [W2 固定提交](https://github.com/JalenLin/BPI-W2-linux/tree/70178c17b2f7591b38190755da2aa2f185fb90ec) 中依次运行 `make builder`、`make kernel-sources`、`make kernel`。留存 6.18.55 配置、Image、模块与 W2 DTB。
+- [x] 在 WSL Ubuntu 原生交叉编译环境中复现 [W2 固定提交](https://github.com/JalenLin/BPI-W2-linux/tree/70178c17b2f7591b38190755da2aa2f185fb90ec) 的 22 个补丁、额外源码和配置合并，得到 6.18.55 Image、1,422 个模块与 W2 DTB。未运行 Docker 构建。
 - [x] 核对完整 Linux 7.4 源码包和 Armbian 补丁归档，在临时副本修正 0018、0023 上下文。
 - [x] 在干净的 7.4 源码树试贴 60 个编号补丁，复编 W2 DTB 并核对摘要。已记录 HDMI RX 警告。
-- [ ] 从 arm64 defconfig 启用 Realtek 平台及所需补丁驱动。检查最终 .config 和实际编出的对象，完成 W2 的 Image、模块和 DTB 全量构建。
+- [ ] 在 7.4 上从 arm64 defconfig 启用 Realtek 平台及所需补丁驱动。检查最终 .config 和实际编出的对象，完成 W2 的 Image、模块和 DTB 全量构建。
 
 **通过条件**　两个分支都能从干净目录重复构建。记录源码提交、补丁顺序、交叉编译器版本、配置、完整日志和产物校验值。若 7.4 失败，先定位首个 C 编译或链接错误，避免把未启用的驱动记为通过。
 
 ## 阶段 2 · 构建 ARS2 最小启动镜像
 
-- [ ] 新建 `rtd1296-easepi-ars2.dts` 并加入 Realtek DTB 构建清单。继承修补后的 SoC 树，仅启用串口、时钟、定时器、中断、内存与必要的复位和温控节点。
-- [ ] 按阶段 0 的结果重建保留区。检查引导器最终传入的 chosen，移除原厂 rootwait、固定根分区及未经复核的 CMA 参数。
-- [ ] 内置静态 arm64 BusyBox 和可执行的 /init，挂载 proc、sysfs、devtmpfs，启动控制台 shell。禁用磁盘自动挂载、自动修复和升级脚本。
-- [ ] 将启动所需驱动编入内核，配置 CONFIG_INITRAMFS_SOURCE。生成 Image、模块、ARS2 DTB，反编译产物核对内存、兼容串和节点状态。
-- [ ] 审查 dtbs_check 报告，区分已知的 W2 HDMI RX 警告与新增问题。确认 ARS2 关键节点无未解释的绑定错误。
+- [x] 新建 `rtd1296-easepi-ars2.dts` 并加入 Realtek DTB 构建清单。继承修补后的 SoC 树，仅启用串口、时钟、定时器、中断、内存与必要的复位和温控节点。
+- [x] 对照原厂运行时 FDT 的 18 条头部保留项和 3 个保留节点，补回开机画面区。通过 QEMU 验证内核忽略原厂 rootwait、根分区和 CMA 参数。
+- [x] 内置静态 arm64 BusyBox 和可执行的 /init，挂载 proc、sysfs、devtmpfs，启动控制台 shell。无磁盘自动挂载、自动修复或升级脚本。
+- [x] 将启动所需驱动编入内核，配置 CONFIG_INITRAMFS_SOURCE。生成 Image、模块、ARS2 DTB，核对内存、兼容串和节点状态。
+- [x] 用 CHECK_DTBS=1 和 dt-validate -m 单独检查 ARS2，目标 DTB 无绑定报错和未匹配节点。
 
-**构建示例（待实施）**　在已打补丁的目标内核源码目录执行。需要先添加 ARS2 DTS 和 Makefile 条目、安装 arm64 交叉工具链和 dt-schema，准备含启动驱动与内置根文件系统的 `out/.config`。
-
-```sh
-set -eu
-export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
-make O=out olddefconfig
-make O=out -j"$(nproc)" Image modules dtbs
-make O=out dtbs_check
-boot=out/arch/arm64/boot
-dtb="$boot/dts/realtek/rtd1296-easepi-ars2.dtb"
-dtc -I dtb -O dts -o out/ars2-built.dts "$dtb"
-sha256sum out/.config "$boot/Image" "$dtb" > out/SHA256SUMS
-```
+见 [6.18.55 离线构建与验证](linux-6.18.md)。临时加载区和引导器搬移仍待串口确认。
 
 ## 阶段 3 · 从 RAM 启动并返回原厂系统
 
 - [ ] 复核加载、搬移和运行区间没有冲突。用已确认的加载命令读入 Image 和 ARS2 DTB，不保存环境，不写 eMMC。
-- [ ] 首次使用受限内存与 maxcpus=1，检查 earlycon、内核版本、板名、最终命令行和 /init。确认进入的是测试 shell。
-- [ ] 检查 /proc/iomem 和启动保留日志，确保 RBUS、GIC、固件区未进入可分配 RAM。核实 SB2 同步已启用。
-- [ ] 取消单核限制，确认 CPU online 为 0-3，定时器计数持续增长，温度可读。逐步恢复已确认可用的高端内存并做内存校验。
+- [ ] 首次使用内置 `maxcpus=0` 的 `Image`，检查 earlycon、内核版本、板名、最终命令行和 /init。确认进入的是测试 shell。
+- [ ] 检查实际传入的 chosen、/proc/iomem 和启动保留日志，确保 RBUS、GIC、固件及开机画面区未进入可分配 RAM。核实 SB2 同步已启用。
+- [ ] 通过单核检查后换用 `Image-smp`，确认 CPU online 为 0-3，定时器计数持续增长，温度可读。逐步恢复已确认可用的高端内存并做内存校验。
 - [ ] 执行热重启和完全断电冷启动，分别确认原厂内核、配置、管理口及救援入口仍可用。保存两套串口日志。
 
 **通过条件**　串口 shell、四核、内存边界和原厂回退全部通过。仅见到 Starting kernel 或单核 shell 时，仍停留在本阶段。
