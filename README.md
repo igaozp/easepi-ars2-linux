@@ -1,38 +1,61 @@
 # EasePi ARS2 Linux
 
-在 EasePi ARS2（Realtek RTD1296）上移植新版 Linux，先保留原厂引导和救援路径，再验证双千兆、双 SATA、USB 和 eMMC，最终支持 OpenWrt 与 iStoreOS。
+本项目为 EasePi ARS2 移植 Linux 6.18。这台基于 Realtek RTD1296 的小主机有两个千兆网口和两个 SATA 盘位，既能做软路由，也能做 NAS。我们的目标是让新版 [OpenWrt 和 iStoreOS](docs/distributions.md) 支持这块主板，同时保留原厂救援入口。
 
-**Linux 6.18.55 的 ARS2 临时启动镜像已通过离线检查，尚未在 ARS2 上启动。** 已通过 SSH 读取原厂系统，按[运行时设备树](docs/hardware.md)补回 9 MiB 开机画面保留区。下一步要核对串口冷启动日志、U-Boot 和恢复路径，再尝试从 RAM 启动。仓库没有可刷固件。
+即使手边没有 ARS2，你也可以[在电脑上编译 ARM64 内核，用 QEMU 虚拟机试运行](#在电脑上复现一次启动)。
 
-## 已经验证了什么
+> [!IMPORTANT]
+> Linux 6.18.55 已通过四项 QEMU 启动测试，尚未在 ARS2 实机上启动。仓库没有可刷固件。请勿在设备上加载测试镜像、写入 eMMC 或修改启动环境。
 
-| 对象 | 结果 | 边界 |
-| --- | --- | --- |
-| ARS2 原厂 r16974 · Linux 4.9.282+ | 从 iStoreOS 源码和官方 SDK 复编主 DTB，49,086 字节，与安装包逐字节一致。实机 RTD1296 B01 的运行时 FDT 为 53,248 字节，保留项从 13 条增至 18 条 | 已核对原厂系统，仍需串口确认引导器行为 |
-| ARS2 · Linux 6.18.55 | 专用 DTB 通过绑定及实机保留区检查，单核、四核镜像在 QEMU 进入 BusyBox 串口 shell 并重启，另编出 48 个模块 | 测试树在低 1 GiB 中仅声明 529 MiB，未启用磁盘、USB 和网口 |
-| BPI-W2 · Linux 6.18.55 | 22 个补丁全量构建，得到 Image、DTB 和 1,422 个模块，DTB 摘要与参考项目一致 | 2 GiB W2 的板级树不能直接给 4 GB ARS2 使用 |
-| BPI-W2 · Linux 7.4 | 修正两处上下文后，60 个编号补丁在完整源码上应用成功，W2 DTB 摘要匹配 | 留有 HDMI RX 单元地址警告，未验证 C 驱动、Image 和模块 |
+## 为什么先从内存启动
 
-建议以 **6.18 LTS** 作为长期维护候选，固定 6.18.55 复现 W2 参考实现，同时用 **7.4** 评估向新版内核迁移的成本。两个版本独立构建。生产版本取决于实机回归及目标发行版支持。
+首轮实机验证要看两次启动。第一次，我们要用原厂引导器 U-Boot 把 Linux 6.18 临时载入内存，通过串口进入命令行。随后重启，ARS2 应当照常从板载存储 eMMC 启动[原厂 Linux 4.9.282+](docs/hardware.md#原厂系统实机基线)。
 
-## 从哪里开始
+测试镜像内置了 BusyBox 和[启动脚本](kernel/6.18/init)，无需挂载原厂系统分区就能检查 CPU 和内存。首轮测试暂不启用网口、USB 和磁盘。
 
-- [构建并验证 ARS2 Linux 6.18.55](docs/linux-6.18.md) · 工具、源码、构建命令、QEMU 测试与实机前置条件。
-- [原厂主树与 W2 7.4 补丁验证](docs/verification.md) · 归档下载命令、工具版本、预期摘要和已知警告。
-- [内核升级路线图](docs/roadmap.md) · 电脑直连、保留 Wi-Fi 上网、只读采集、临时启动、外设测试和故障回退。
-- [板级差异与引导分析](docs/hardware.md) · 查阅内存边界、SB2、SMP、PHY、GPIO 和驱动风险。
-- [OpenWrt 与 iStoreOS 集成](docs/distributions.md) · 确定 target、模块、网络默认配置、应用和升级策略。
-- [源码与硬件资料索引](docs/sources.md) · 原始 DTS、BSP、U-Boot、SDK、寄存器文档及仍缺少的资料。
+## 在电脑上复现一次启动
 
-准备好 [6.18.55 构建输入](docs/linux-6.18.md)后，在 Linux 或 WSL 的仓库根目录执行。脚本创建新的构建目录，产物保存在目录下的 `out/`。
+[Banana Pi BPI-W2](docs/sources.md#同芯片参考源码和图纸) 和 ARS2 使用同一款芯片。JalenLin 已经为 BPI-W2 适配了 Linux 6.18.55。我们的[构建脚本](scripts/build-6.18.sh)复用其中一部分驱动，再应用 [ARS2 专用补丁](kernel/6.18/ars2.patch)。
+
+在 x86-64 Linux 或 Windows 的 WSL Ubuntu 中克隆仓库。按[构建指南](docs/linux-6.18.md#复现)安装工具，将 Linux、BPI-W2 和 BusyBox 的源码包下载到 `downloads/`。无需原厂固件。
+
+在 Linux 文件系统上预留至少 4 GiB 空间。为 `$work` 选择一个尚不存在的目录，仓库和构建目录的路径都不能含空格。在仓库根目录执行以下命令。
 
 ```bash
-bash scripts/build-6.18.sh downloads "$HOME/ars2-6.18.55"
-python3 scripts/check-6.18.py "$HOME/ars2-6.18.55"
+work="$HOME/ars2-6.18.55"
+bash scripts/build-6.18.sh downloads "$work"
+python3 scripts/check-6.18.py "$work"
 ```
 
-## 上板前注意
+构建完成后，`$work/out/` 里会有两份内核镜像和配套的 [ARS2 设备树](kernel/6.18/rtd1296-easepi-ars2.dts)。单核版 `Image` 和四核版 `Image-smp` 的配置只差一个控制 CPU 数量的启动参数 `maxcpus`。
 
-原厂内核加载目标 `0x03000000` 落在主设备树声明的保留区内。先核实引导器搬移和运行时占用，再选择测试地址。首轮不写 eMMC，不修改持久环境，不套用 W2 的硬盘供电 GPIO 或网口电压配置。
+[验证脚本](scripts/check-6.18.py)依次启动两份镜像，检查能否进入命令行并重启。后两次测试模拟引导器改写和保留内存布局的情况，检查内核能否避开固件占用的区域。
 
-仓库只跟踪板级源码、补丁、配置、脚本、文档和对照数据。请勿提交原机备份、未脱敏日志、设备标识或第三方专有固件。
+验证通过后，在同一个终端里查看 `Image-smp` 的串口日志。
+
+```bash
+grep -E '^(EasePi ARS2 RAM test|Online CPUs:)' "$work/out/Image-smp.log"
+```
+
+```text
+EasePi ARS2 RAM test
+Online CPUs: 0-3
+```
+
+第一行由镜像里的 `/init` 打印，说明内核已经启动了用户空间。第二行表示四个虚拟 CPU 都已上线。QEMU 用虚拟机的设备树启动，串口和中断控制器与 ARS2 不同，相关驱动仍需实机验证。
+
+## 4 GB 的 ARS2，为什么只给内核 529 MiB？
+
+最后一项测试把 ARS2 设备树中的内存布局放进虚拟机，检查 Linux 实际识别到的内存。这个布局决定了哪些内存可以使用，哪些要留给固件。
+
+我们[从源码重建了原厂设备树](docs/verification.md#ars2-原厂主树)，结果与安装包中的文件逐字节一致。再从一台 4 GB 的 ARS2 读取启动时交给 Linux 的设备树，却发现它多了五条内存保留记录。其中一条为开机画面留出了 9 MiB。只看安装包，就可能把这块仍在使用的内存分配出去。
+
+首轮测试把范围限制在最低的 1 GiB，避开已知保留区后，只向内核开放其中三段内存。你可以在 `$work/out/Image-banks.log` 中找到这三段 `System RAM`，与[实机内存布局](docs/hardware.md#内存边界与从核释放)逐段对照。
+
+## 离实机启动还差什么？
+
+原厂安装包指定的内核加载地址落在保留区内。要确定新内核能放在哪里，还需要通过串口确认 U-Boot 如何搬移内核和设备树。核实加载范围和救援路径后，我们会按[实机验证计划](docs/roadmap.md)先尝试单核启动，确认能回到原厂系统，再验证四核和外设。
+
+如果你有 ARS2，可以先[只读采集原厂系统信息](docs/roadmap.md#电脑直连原厂系统)，对照不同固件的内存布局。若已有串口记录，欢迎在 [GitHub Issues](https://github.com/igaozp/easepi-ars2-linux/issues) 分享主板版本、已确认的串口针脚与电平，以及原厂冷启动时的 U-Boot 版本和内存信息。
+
+如果在电脑上构建或测试失败，请在 Issue 中附上系统版本、执行的命令和第一处报错。公开日志片段前，先移除 MAC 地址、序列号和凭据。原始日志、实机导出的设备树和备份请留在本机。
